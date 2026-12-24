@@ -13,6 +13,7 @@ export type Source = {
   l1?: number // dB at 1 m (continuous)
   tntKg?: number // explosion, TNT equivalent
   boomPa?: number // sonic boom overpressure under the track
+  boomMs?: number // N-wave duration, grows with vehicle length
   mach?: number
   note: string
 }
@@ -36,13 +37,13 @@ export const SOURCES: Source[] = [
   { id: 'thunder', sound: 'thunder', group: 'Природа', name: 'Грім (блискавка на 2 км)', kind: 'continuous', l1: 170, freq: 100, alt: 2000,
     note: 'Грім рідко чути далі 15–25 км: удень тепле повітря біля землі загинає звук угору.' },
 
-  { id: 'kh22-boom', sound: 'boom', group: 'Звуковий удар', name: 'Х-22 у польоті (Mach 3.5, 22 км)', kind: 'boom', boomPa: 30, mach: 3.5, alt: 22_000, freq: 30,
+  { id: 'kh22-boom', sound: 'boom', boomMs: 60, group: 'Звуковий удар', name: 'Х-22 у польоті (Mach 3.5, 22 км)', kind: 'boom', boomPa: 30, mach: 3.5, alt: 22_000, freq: 30,
     note: 'Надзвукова ракета тягне за собою конус ударної хвилі. На землі вздовж усього маршруту чути «бах-бах», навіть за сотні км від цілі.' },
-  { id: 'concorde', sound: 'boom', group: 'Звуковий удар', name: 'Concorde (Mach 2, 17 км)', kind: 'boom', boomPa: 95, mach: 2, alt: 17_000, freq: 30,
+  { id: 'concorde', sound: 'boom', boomMs: 300, group: 'Звуковий удар', name: 'Concorde (Mach 2, 17 км)', kind: 'boom', boomPa: 95, mach: 2, alt: 17_000, freq: 30,
     note: 'Через звуковий удар Concorde заборонили літати надзвуком над суходолом.' },
-  { id: 'sr71', sound: 'boom', group: 'Звуковий удар', name: 'SR-71 (Mach 3.2, 24 км)', kind: 'boom', boomPa: 45, mach: 3.2, alt: 24_000, freq: 30,
+  { id: 'sr71', sound: 'boom', boomMs: 200, group: 'Звуковий удар', name: 'SR-71 (Mach 3.2, 24 км)', kind: 'boom', boomPa: 45, mach: 3.2, alt: 24_000, freq: 30,
     note: 'Що вищий політ, то слабший удар і ширша смуга, де його чути.' },
-  { id: 'fighter-boom', sound: 'boom', group: 'Звуковий удар', name: 'Винищувач (Mach 1.4, 10 км)', kind: 'boom', boomPa: 80, mach: 1.4, alt: 10_000, freq: 40,
+  { id: 'fighter-boom', sound: 'boom', boomMs: 110, group: 'Звуковий удар', name: 'Винищувач (Mach 1.4, 10 км)', kind: 'boom', boomPa: 80, mach: 1.4, alt: 10_000, freq: 40,
     note: 'Близько Mach 1.15 удар до землі не доходить (Mach cutoff): звук загинається вгору.' },
 
   { id: 'shahed', sound: 'buzz', group: 'Літаки й ракети', name: 'Шахед-136 у польоті (мотор)', kind: 'continuous', l1: 118, freq: 150, alt: 500,

@@ -1,9 +1,10 @@
 // Synthesized audio preview: the source sound, filtered and scaled the way the path changes it.
-import type { Sound } from './presets'
+import type { Source, Sound } from './presets'
 import { absorptionDbPerM } from './physics/physics'
+import { RECORDINGS } from './recordings'
 
 export type Playback = {
-  sound: Sound
+  src: Source
   LA: number // dBA at the listener
   bg: number // background dBA
   km: number
@@ -52,20 +53,37 @@ export function play(p: Playback): number {
   bg.gain.value = dbaGain(p.bg)
   lowpass(c, noise(c, t0, DUR), 700).connect(bg).connect(comp)
 
-  const air = c.createBiquadFilter()
-  air.type = 'lowpass'
-  air.frequency.value = cutoffHz(p.slantM, p.tempC, p.humidity)
-  let tail: AudioNode = air
-  if (p.indoor) tail = air.connect(lowpassNode(c, 350))
+  // source → surroundings (echoes) → air absorption → walls → level
+  const room = new ConvolverNode(c, { buffer: outdoorIR(c, p.km), disableNormalization: true })
+  const air = lowpassNode(c, cutoffHz(p.slantM, p.tempC, p.humidity))
+  let tail: AudioNode = room.connect(air)
+  if (p.indoor) tail = tail.connect(lowpassNode(c, 350))
   const want = Number.isFinite(p.LA) ? dbaGain(p.LA) : 0
   const g = c.createGain()
   g.gain.value = Math.min(MAX_GAIN, want)
   tail.connect(g).connect(comp)
 
-  // Far away, echoes and multiple paths smear a bang into a long rumble.
-  RECIPES[p.sound](c, air, t0 + 0.8, 1 + Math.min(p.km, 300) / 40)
+  const rec = RECORDINGS[p.src.id]
+  if (rec) playRecording(c, room, t0 + 0.8, rec.file).catch(() => RECIPES[p.src.sound](c, room, t0 + 0.8, p))
+  else RECIPES[p.src.sound](c, room, t0 + 0.8, p)
   setTimeout(() => ctx === c && stop(), (DUR + 1) * 1000)
   return want > MAX_GAIN ? 20 * Math.log10(want / MAX_GAIN) : 0
+}
+
+/** A real recording, peak-normalised so its level is set by the model, faded in and out. */
+async function playRecording(c: AudioContext, out: AudioNode, t: number, file: string) {
+  const buf = await c.decodeAudioData(await (await fetch(`${import.meta.env.BASE_URL}sounds/${file}`)).arrayBuffer())
+  let peak = 0
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) for (const x of buf.getChannelData(ch)) peak = Math.max(peak, Math.abs(x))
+  const len = Math.min(buf.duration, CONT + 1)
+  const s = new AudioBufferSourceNode(c, { buffer: buf })
+  const g = new GainNode(c, { gain: 0 })
+  const at = Math.max(t, c.currentTime)
+  g.gain.linearRampToValueAtTime(1 / (peak || 1), at + 0.05)
+  g.gain.setValueAtTime(1 / (peak || 1), at + len - 0.4)
+  g.gain.linearRampToValueAtTime(0, at + len)
+  s.connect(g).connect(out)
+  s.start(at, 0, len)
 }
 
 // ---------- building blocks ----------
@@ -101,33 +119,68 @@ function osc(c: AudioContext, type: OscillatorType, f: number, t: number, secs: 
   return o
 }
 
-function thump(c: AudioContext, out: AudioNode, t: number, f: number, peak: number, decay: number) {
-  const o = osc(c, 'sine', f * 2, t, decay + 0.1)
-  o.frequency.exponentialRampToValueAtTime(f, t + 0.15)
-  env(c, o, out, t, peak, 0.005, 0, decay)
-}
-
 const CONT = 4 // seconds of continuous sources
 
-const RECIPES: Record<Sound, (c: AudioContext, out: AudioNode, t: number, stretch: number) => void> = {
-  blast(c, out, t, s) {
-    env(c, lowpass(c, noise(c, t, 6), 1200), out, t, 1, 0.003, 0.05, 0.8 * s)
-    thump(c, out, t, 35, 1, 1.2 * s)
+// ---------- physical waveforms ----------
+
+/** Plays a pressure waveform p(t) (peak ≈ 1) sampled at the context rate. */
+function wave(c: AudioContext, out: AudioNode, t: number, secs: number, p: (t: number) => number) {
+  const b = c.createBuffer(1, Math.ceil(c.sampleRate * secs), c.sampleRate)
+  const d = b.getChannelData(0)
+  for (let i = 0; i < d.length; i++) d[i] = p(i / c.sampleRate)
+  const s = new AudioBufferSourceNode(c, { buffer: b })
+  s.connect(out)
+  s.start(t)
+}
+
+/** Friedlander blast wave: instant jump, decay through zero into a suction phase. */
+const friedlander = (td: number, rise = 2e-4) => (t: number) => (t < rise ? t / rise : 1) * (1 - t / td) * Math.exp((-1.8 * t) / td)
+
+/** N-wave of a sonic boom (or a supersonic bullet): two shocks with a linear ramp between. */
+const nWave = (dur: number, rise: number) => (t: number) =>
+  t < rise ? t / rise : t < dur ? 1 - (2 * (t - rise)) / (dur - rise) : t < dur + rise ? -1 + (t - dur) / rise : 0
+
+// shortcut: positive-phase duration ≈ 3 ms·W^⅓, stretched ~2× by the time the wave is far (weak-shock lengthening); real curves are in Kingery–Bulmash tables.
+export function blastDuration(tntKg: number, r: number): number {
+  const w = Math.cbrt(tntKg * 1.8)
+  return 0.003 * w * (1 + 0.25 * Math.log10(1 + r / w))
+}
+
+/** Outdoor impulse response: direct sound, a few ground/building echoes, then a diffuse tail that grows with distance. */
+function outdoorIR(c: AudioContext, km: number): AudioBuffer {
+  const len = 0.5 + Math.min(km, 300) * 0.02
+  const b = c.createBuffer(1, Math.ceil(c.sampleRate * len), c.sampleRate)
+  const d = b.getChannelData(0)
+  const sr = c.sampleRate
+  d[0] = 1
+  for (const [dt, a] of [[0.011, 0.5], [0.037, 0.3], [0.09, 0.2], [0.21, 0.12]]) d[Math.floor(dt * (1 + km / 10) * sr) % d.length] += a
+  const wet = 0.004 + 0.012 * Math.min(1, km / 50)
+  let lp = 0
+  for (let i = 1; i < d.length; i++) {
+    lp += 0.2 * (Math.random() * 2 - 1 - lp) // soften the tail a bit
+    d[i] += wet * lp * Math.exp((-4 * i) / d.length) * (1 + 3 * Math.min(1, km / 50))
+  }
+  return b
+}
+
+const RECIPES: Record<Sound, (c: AudioContext, out: AudioNode, t: number, p: Playback) => void> = {
+  blast(c, out, t, p) {
+    const td = blastDuration(p.src.tntKg!, p.slantM)
+    wave(c, out, t, td * 6, friedlander(td))
   },
-  boom(c, out, t) {
-    for (const dt of [0, 0.18]) {
-      env(c, lowpass(c, noise(c, t + dt, 0.5), 2500), out, t + dt, 1, 0.002, 0.01, 0.15)
-      thump(c, out, t + dt, 30, 0.8, 0.4)
-    }
-    env(c, lowpass(c, noise(c, t, 3), 200), out, t + 0.2, 0.3, 0.05, 0, 1.5)
+  boom(c, out, t, p) {
+    const dur = p.src.boomMs! / 1000
+    wave(c, out, t, dur + 0.05, nWave(dur, 0.002 + p.km * 1e-5)) // turbulence smears the shock rise over a few ms
   },
-  thunder(c, out, t, s) {
-    env(c, lowpass(c, noise(c, t, 6), 3000), out, t, 0.6, 0.005, 0, 0.3)
-    for (let i = 0; i < 5; i++) env(c, lowpass(c, noise(c, t, 6), 250), out, t + 0.2 + i * 0.5 * Math.random() * s, 0.7, 0.1, 0.2, 1 + Math.random() * s)
+  thunder(c, out, t, p) {
+    // Each segment of the zig-zag channel sends its own shock; farther segments arrive later.
+    const spread = 1.5 + Math.min(p.km, 25) * 0.15
+    const shocks = Array.from({ length: 40 }, () => ({ at: Math.random() ** 1.5 * spread, a: 0.3 + Math.random() * 0.7, d: 0.004 + Math.random() * 0.02 }))
+    wave(c, out, t, spread + 0.1, (x) => shocks.reduce((sum, k) => sum + k.a * nWave(k.d, 5e-4)(x - k.at) * (x >= k.at ? 1 : 0), 0) / 3)
   },
-  shot(c, out, t, s) {
-    env(c, noise(c, t, 2), out, t, 1, 0.001, 0.004, 0.12 * s)
-    env(c, lowpass(c, noise(c, t, 2), 600), out, t + 0.05, 0.25, 0.02, 0, 0.6 * s)
+  shot(c, out, t) {
+    wave(c, out, t, 0.01, nWave(0.0004, 2e-5)) // bullet crack
+    wave(c, out, t + 0.004, 0.02, friedlander(0.0015, 3e-5)) // muzzle blast
   },
   buzz(c, out, t) {
     // Two-stroke engine: harsh sawtooth, rough amplitude flutter.

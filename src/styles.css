@@ -115,6 +115,7 @@ button.ghost { background: none; border: 0; font-size: 18px; color: var(--muted)
 .listen { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 10px 0 6px; }
 .listen button { padding: 8px; border-radius: 10px; font-size: 12.5px; background: rgba(30,41,59,.8); border: 1px solid var(--line); }
 .listen button.accent { border: 0; background: linear-gradient(135deg, #5eead4, #a78bfa); }
+.hint a { color: var(--accent); }
 .lfoot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 12px; }
 .lfoot span { padding: 3px 8px; border-radius: 99px; background: rgba(30,41,59,.8); }
 .lfoot .warn { background: rgba(244,63,94,.2); color: #fecdd3; }

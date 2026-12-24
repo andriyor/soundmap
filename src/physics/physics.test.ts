@@ -40,3 +40,10 @@ test('air keeps highs nearby and leaves only rumble far away', async () => {
   expect(far).toBeLessThan(300)
   expect(far).toBeGreaterThan(20)
 })
+
+test('blast pulse lengthens with charge and distance', async () => {
+  const { blastDuration } = await import('../audio')
+  expect(blastDuration(1000, 100)).toBeGreaterThan(0.03)
+  expect(blastDuration(1000, 157_000)).toBeGreaterThan(blastDuration(1000, 100))
+  expect(blastDuration(50, 100)).toBeLessThan(blastDuration(1000, 100))
+})
