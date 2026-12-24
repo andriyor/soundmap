@@ -125,7 +125,8 @@ export default function App() {
         </section>
 
         <section>
-          <h2>3 · Хто слухає</h2>
+          <h2>3 · Де ви слухаєте</h2>
+          <p className="note">Звук помітний лише тоді, коли він гучніший за шум навколо. Тож у тихому селі вночі той самий вибух чути значно далі, ніж удень у місті. Позицію слухача задає бірюзова мітка на карті.</p>
           <div className="seg">
             {BACKGROUNDS.map((b) => <button key={b.id} className={b.dba === bg ? 'on' : ''} onClick={() => setBg(b.dba)}>{b.name}<small>{b.dba} дБА</small></button>)}
           </div>
