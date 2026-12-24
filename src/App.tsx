@@ -4,7 +4,8 @@ import { CrossSection } from './components/CrossSection'
 import { Learn } from './components/Learn'
 import { BACKGROUNDS, CHERKASY, KYIV, SOURCES, WEATHERS } from './presets'
 import { useField } from './useField'
-import { bearingDistance, circle, type LngLat } from './geo'
+import { bearingDistance, circle, destination, type LngLat } from './geo'
+import { play } from './audio'
 import { DAMAGE, damageGeo, fieldGeo, fmtKm, fmtTime, hear, trackGeo, type Hearing, type Scene } from './hearing'
 import { paToDb, radiusForPa, soundSpeed, type Weather } from './physics/physics'
 
@@ -64,6 +65,14 @@ export default function App() {
 
   const setW = (patch: Partial<Weather>) => { setWeather((w) => ({ ...w, ...patch })); setWeatherId('') }
   const arrived = playT !== null && h?.time != null && playT >= h.time
+  const [clipped, setClipped] = useState(0)
+  const listen = (near: boolean) => {
+    // "Near" = 100 m from the source towards you (for a boom: right under the track).
+    const at = near ? (src.kind === 'boom' ? pos : destination(pos, az, 0.1)) : listener
+    const x = hear(scene, at)
+    if (!x) return
+    setClipped(play({ sound: src.sound, LA: x.LA, bg, km: x.km, slantM: Math.hypot(x.km * 1000, src.alt), tempC: weather.tempC, humidity: weather.humidity, indoor }))
+  }
 
   return (
     <div className="app">
@@ -161,7 +170,7 @@ export default function App() {
         </section>
       </aside>
 
-      {h && <ListenerCard h={h} km={km} az={az} bg={bg} arrived={arrived} playing={playT !== null} />}
+      {h && <ListenerCard h={h} km={km} az={az} bg={bg} arrived={arrived} playing={playT !== null} clipped={clipped} onListen={listen} />}
 
       <div className={`bottom glass ${src.kind === 'boom' ? 'compact' : ''}`}>
         <div className="bottom-head">
@@ -198,7 +207,7 @@ function Slider({ label, unit, min, max, v, on }: { label: string; unit: string;
   )
 }
 
-function ListenerCard({ h, km, az, bg, arrived, playing }: { h: Hearing; km: number; az: number; bg: number; arrived: boolean; playing: boolean }) {
+function ListenerCard({ h, km, az, bg, arrived, playing, clipped, onListen }: { h: Hearing; km: number; az: number; bg: number; arrived: boolean; playing: boolean; clipped: number; onListen: (near: boolean) => void }) {
   return (
     <div className={`listener glass tone-${h.tone} ${arrived ? 'flash' : ''}`}>
       <div className="lhead">
@@ -220,6 +229,11 @@ function ListenerCard({ h, km, az, bg, arrived, playing }: { h: Hearing; km: num
           <tr className="sum"><td>Фон, на тлі якого слухаєте</td><td>{bg} дБА</td></tr>
         </tbody>
       </table>
+      <div className="listen">
+        <button onClick={() => onListen(true)}>🔊 Зблизька (100 м)</button>
+        <button className="accent" onClick={() => onListen(false)}>🔊 Як звучить тут</button>
+      </div>
+      <p className="hint">Звук синтезований. Фоновий шум звучить на своєму реальному рівні, а повітря й стіни відфільтровують частоти так само, як у розрахунку.{clipped > 0 && <b> Насправді на {Math.round(clipped)} дБ гучніше: обмежено, щоб берегти слух і динаміки.</b>}</p>
       <div className="lfoot">
         {h.pa > 0 && <span>Тиск: {h.pa >= 1000 ? `${(h.pa / 1000).toFixed(1)} кПа` : `${h.pa < 1 ? h.pa.toFixed(2) : h.pa.toFixed(0)} Па`}</span>}
         {h.L >= 110 && <span className="warn">Відчутно тілом, дрижать вікна</span>}

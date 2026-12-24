@@ -32,3 +32,11 @@ test('Kh-22 blast in Kyiv: winter stratospheric wind opens a far audible zone to
   expect(far.length).toBeGreaterThan(10)
   expect(audibleKm(calm).length).toBeLessThan(far.length / 2)
 })
+
+test('air keeps highs nearby and leaves only rumble far away', async () => {
+  const { cutoffHz } = await import('../audio')
+  expect(cutoffHz(100, 10, 70)).toBeGreaterThan(5000)
+  const far = cutoffHz(157_000, -5, 85)
+  expect(far).toBeLessThan(300)
+  expect(far).toBeGreaterThan(20)
+})
