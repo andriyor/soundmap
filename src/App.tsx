@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { MapView, type Place } from './components/MapView'
 import { CrossSection } from './components/CrossSection'
 import { Learn } from './components/Learn'
+import { MachCone, machGeometry } from './components/MachCone'
 import { BACKGROUNDS, CHERKASY, KYIV, SOURCES, WEATHERS } from './presets'
 import { useField } from './useField'
 import { bearingDistance, circle, destination, type LngLat } from './geo'
@@ -173,11 +174,11 @@ export default function App() {
 
       {h && <ListenerCard h={h} km={km} az={az} bg={bg} arrived={arrived} playing={playT !== null} clipped={clipped} onListen={listen} rec={RECORDINGS[src.id]} />}
 
-      <div className={`bottom glass ${src.kind === 'boom' ? 'compact' : ''}`}>
+      <div className="bottom glass">
         <div className="bottom-head">
           <div>
-            <h2>{src.kind === 'boom' ? 'Звуковий удар' : `Розріз атмосфери: від джерела до вас (${fmtKm(km)}, азимут ${Math.round(az)}°)`}</h2>
-            {src.kind !== 'boom' && <p className="hint">Лінії — промені звуку. Помаранчевий фон — де звук швидший, ніж біля землі: туди промені загинаються і повертаються вниз. Жовті крапки — де промені падають на землю.</p>}
+            <h2>{src.kind === 'boom' ? 'Конус Маха: вид збоку вздовж траєкторії' : `Розріз атмосфери: від джерела до вас (${fmtKm(km)}, азимут ${Math.round(az)}°)`}</h2>
+            {src.kind === 'boom' ? <MachHint src={src} weather={weather} /> : <p className="hint">Лінії — промені звуку. Помаранчевий фон — де звук швидший, ніж біля землі: туди промені загинаються і повертаються вниз. Жовті крапки — де промені падають на землю.</p>}
           </div>
           {src.kind !== 'boom' && (
             <button className="accent play" onClick={() => setPlayT(playT === null ? 0 : null)}>
@@ -185,9 +186,7 @@ export default function App() {
             </button>
           )}
         </div>
-        {src.kind === 'boom'
-          ? <p className="note">Звуковий удар не поширюється від однієї точки: його несе конус ударної хвилі за ракетою. На карті показано смугу вздовж траєкторії (пунктир), де «бах» доходить до землі.</p>
-          : <CrossSection src={src} weather={weather} az={az} km={km} playT={playT} />}
+        {src.kind === 'boom' ? <MachCone src={src} weather={weather} /> : <CrossSection src={src} weather={weather} az={az} km={km} playT={playT} />}
       </div>
 
       <div className="legend glass">
@@ -196,6 +195,16 @@ export default function App() {
 
       {learn && <Learn onClose={() => setLearn(false)} />}
     </div>
+  )
+}
+
+function MachHint({ src, weather }: { src: (typeof SOURCES)[number]; weather: Weather }) {
+  const m = machGeometry(src, weather)
+  return (
+    <p className="hint">
+      Сфери звуку від ракети складаються в конус з кутом <b>{Math.round((m.alpha * 180) / Math.PI)}°</b> (sin α = 1/M).
+      Він торкається землі за <b>{Math.round(m.behindKm)} км</b> позаду ракети, тож «бах» приходить через <b>{Math.round(m.delayS)} с</b> після того, як вона пролетіла над вами.
+    </p>
   )
 }
 

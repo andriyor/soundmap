@@ -124,7 +124,6 @@ button.ghost { background: none; border: 0; font-size: 18px; color: var(--muted)
   position: absolute; left: 408px; right: 388px; bottom: 14px; height: 300px;
   padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
 }
-.bottom.compact { height: auto; }
 .bottom h2 { font-size: 13px; }
 .bottom-head { display: flex; gap: 12px; align-items: flex-start; }
 .bottom-head .play { margin-left: auto; white-space: nowrap; min-width: 140px; }
